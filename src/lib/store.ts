@@ -1,9 +1,9 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { advisorBookingNote, assessAppointment, overrideReason, overrideReasonLabel, pastCloseMessage, staffBlockMessage, visitLengthError, visitRunsPastClose, visitTimeError, PAST_CLOSE_REASON, CLOSE_REASON_MIN, type CapacityResult } from "./capacity";
+import { advisorBookingNote, assessAppointment, overrideReason, overrideReasonLabel, pastCloseMessage, realCloseReason, staffBlockMessage, visitLengthError, visitRunsPastClose, visitTimeError, PAST_CLOSE_REASON, type CapacityResult } from "./capacity";
 import { clearCopiedVisits } from "./copied-visit";
 import { clearTabWorker, writeTabWorker } from "./tab-worker";
-import { blockAfterLineEdit, blockMinutes, minutesFromLineHours, roundLaborHours, snapBlockMinutes, storedLaborLines } from "./labor-lines";
+import { blockAfterLineEdit, blockMinutes, lineCountsForLength, minutesFromLineHours, roundLaborHours, snapBlockMinutes, storedLaborLines } from "./labor-lines";
 import { bookingConcernError, vehicleBookingError } from "./booking";
 import { ARRIVED_CANCEL_CONFIRM, CANCEL_NOTE_MAX, CANCELLED_LOCKED, cancelInputError, deskActor, displayRecordedWhen, mayCancelAppointment, mayCloseRepairOrder, normalizeCancelHistory, repairOrderCancelBlock, repairOrderReinstateBlock } from "./cancel";
 import { now } from "./clock";
@@ -151,6 +151,8 @@ interface ShopActions {
   cancelAppointment: (id: string, input: { reason: CancelReason; note?: string }, confirmArrived?: boolean) => { ok: boolean; error: string | null; arrivedConfirm: string | null };
   reinstateAppointment: (id: string, confirmOverride?: boolean) => { ok: boolean; overrideId: string | null; error: string | null; warning: string | null };
   setWorkingAs: (id: string) => void;
+  /** Sign-in drops the in-memory person and the copied visit without waiting for a reload. */
+  clearWorkingIdentity: () => void;
   issueOnlineChallenge: (customerId: string) => { ok: true; code: string; mobileLast4: string } | { ok: false; reason: "unknown" | "no-mobile" };
   addOnlineRequest: (input: OnlineRequestInput) => { ok: true; id: string } | { ok: false; reason: string; limit?: number; scope?: "contact" | "device" | "day" };
   approveOnlineRequest: (id: string, linkCustomerId?: string, confirmOverride?: boolean) => { ok: true; appointmentId: string; noticeId: string; warning: string | null } | { ok: false; reason: string; error?: string; warning?: string };
@@ -1546,11 +1548,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
             };
           });
         };
-        const typedCloseReason = (value: string | undefined): string | null => {
-          const text = asText(cleanFreeText(value ?? ""), REASON_MAX);
-          if (!text || text.length < CLOSE_REASON_MIN) return null;
-          return text;
-        };
+        const typedCloseReason = (value: string | undefined): string | null => realCloseReason(cleanFreeText(value ?? ""));
         const logReasonOverride = (
           reason: OverrideReason,
           appointmentId: string,
@@ -3508,7 +3506,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
         if (Array.isArray(patch.lines) && patch.lines.some((line) => line.laborOpId && !cleanFreeText(line.concern).trim())) {
           return { ok: false, error: "Add a concern for this labor op." };
         }
-        const rawLineMinutes = Array.isArray(patch.lines) ? minutesFromLineHours(patch.lines.filter((line) => line.laborOpId)) : null;
+        const rawLineMinutes = Array.isArray(patch.lines) ? minutesFromLineHours(patch.lines.filter(lineCountsForLength)) : null;
         const explicitOverride = typeof patch.lengthOverrideMinutes === "number" ? patch.lengthOverrideMinutes : null;
         const typedMinutes = typeof patch.minutes === "number" ? patch.minutes : null;
         const minutesOnly = typedMinutes !== null && explicitOverride === null && rawLineMinutes == null;
@@ -3554,7 +3552,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
             advisorId: patch.advisorId || current.advisorId,
             techId: patch.techId || current.techId,
             laborOpIds: Array.isArray(patch.laborOpIds) ? patch.laborOpIds : current.laborOpIds ?? [],
-            laborHours: (minutesOnly && (Array.isArray(patch.laborOpIds) ? patch.laborOpIds : current.laborOpIds ?? []).length === 0) || typeof explicitOverride === "number" || rawLineMinutes !== null ? effectiveMinutes / 60 : undefined,
+            laborHours: (minutesOnly && !Array.isArray(patch.laborOpIds)) || typeof explicitOverride === "number" || rawLineMinutes !== null ? effectiveMinutes / 60 : undefined,
             ignoreId: id,
           },
         });
@@ -3580,6 +3578,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
         }
         const lengthened = effectiveMinutes > current.minutes;
         const clockMoved = effectiveDate !== current.date || effectiveTime !== current.time;
+        const advisorMoved = patch.advisorId !== undefined && patch.advisorId !== current.advisorId;
         const nextAdvisorId = patch.advisorId || current.advisorId;
         const overlappedBefore = sameAdvisorOverlap(state.appointments, current);
         const overlapsNow = sameAdvisorOverlap(state.appointments, {
@@ -3589,7 +3588,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
           minutes: effectiveMinutes,
           advisorId: nextAdvisorId,
         });
-        const doubleBooked = !overlappedBefore && overlapsNow && (lengthened || clockMoved);
+        const doubleBooked = !overlappedBefore && overlapsNow && (lengthened || clockMoved || advisorMoved);
         const advisorName = state.advisors.find((row) => row.id === nextAdvisorId)?.name ?? "This advisor";
         const doubleWarning = `${advisorName} already has a visit in that stretch. Keeping both double-books the advisor.`;
         if (doubleBooked && confirmDoubleBook !== true) {
@@ -3928,6 +3927,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
         if (result?.blocked) return { ok: false, appointmentId: "", overrideId: null, error: result.blocked };
         const lengthened = Boolean(existing && input.minutes > existing.minutes);
         const clockMoved = Boolean(existing && (existing.date !== input.date || existing.time !== input.time));
+        const advisorMoved = Boolean(existing && input.advisorId !== existing.advisorId);
         const overlappedBefore = existing ? sameAdvisorOverlap(state.appointments, existing) : false;
         const overlapsNow = existing ? sameAdvisorOverlap(state.appointments, {
           id: existing.id,
@@ -3936,7 +3936,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
           minutes: input.minutes,
           advisorId: input.advisorId,
         }) : false;
-        const doubleBooked = !overlappedBefore && overlapsNow && (lengthened || clockMoved);
+        const doubleBooked = !overlappedBefore && overlapsNow && (lengthened || clockMoved || advisorMoved);
         const advisorName = state.advisors.find((row) => row.id === input.advisorId)?.name ?? "This advisor";
         const doubleWarning = `${advisorName} already has a visit in that stretch. Keeping both double-books the advisor.`;
         if (doubleBooked && confirmDoubleBook !== true) {
@@ -4292,6 +4292,11 @@ export function createShopStore(options: ShopStoreOptions = {}) {
           if (!known) return state;
           return { workingAsId: id };
         }),
+      clearWorkingIdentity: () => {
+        if (typeof localStorage !== "undefined") clearCopiedVisits(localStorage);
+        if (typeof sessionStorage !== "undefined") clearTabWorker(sessionStorage);
+        set({ workingAsId: "" });
+      },
       issueOnlineChallenge: (customerId) => {
         const customer = get().customers.find((row) => row.id === customerId);
         if (!customer) return { ok: false, reason: "unknown" };

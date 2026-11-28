@@ -17,7 +17,7 @@ import { roCreationEnabled } from "@/lib/ro-flags";
 import { repairOrderWriterError } from "@/lib/store";
 import { formatVisit, snapHalfHour, today } from "@/lib/format";
 import { lineLetter } from "@/lib/jobs";
-import { clampLaborHours, DEMO_MISC_OPCODE, deskBlockMinutes, linesForDesk, minutesFromLineHours, snapBlockMinutes } from "@/lib/labor-lines";
+import { blockAfterLineEdit, clampLaborHours, DEMO_MISC_OPCODE, deskBlockMinutes, lineCountsForLength, linesForDesk, minutesFromLineHours, snapBlockMinutes } from "@/lib/labor-lines";
 import { lookups } from "@/lib/metrics";
 import { matchRequestCustomer, requestHolds } from "@/lib/online-request";
 import { normalizeVin } from "@/lib/vin";
@@ -274,8 +274,8 @@ function ScheduleDesk({ openRequests = false }: { openRequests?: boolean }) {
     if (!row) return;
     const copy = copiedFrom(row);
     const name = look.customer.get(row.customerId)?.name ?? "Appointment";
-    deskCopy.remember(copy, name);
-    setPasteNotice(null);
+    const kept = deskCopy.remember(copy, name);
+    setPasteNotice(kept ? { kind: "error", text: kept } : null);
   }
 
   function pasteInto(techId: string, time: string, opts?: { confirmOverride?: boolean; closeReason?: string }) {
@@ -888,16 +888,13 @@ export function AppointmentFields({
   const openedLines = useRef(lines);
   const [vin, setVin] = useState(initial.vin);
   const [storedOpIds] = useState(initial.laborOpIds ?? []);
-  const countedLines = lines.filter((line) => line.laborOpId && typeof line.hours === "number");
+  const countedLines = lines.filter(lineCountsForLength);
   const rawLineMinutes = minutesFromLineHours(countedLines);
-  const openedLineMinutes = minutesFromLineHours(openedLines.current.filter((line) => line.laborOpId && typeof line.hours === "number")) ?? 0;
+  const openedLineMinutes = minutesFromLineHours(openedLines.current.filter(lineCountsForLength)) ?? 0;
   const lineSnap = rawLineMinutes !== null ? snapBlockMinutes(rawLineMinutes) : null;
-  const visitMinutes = deskBlockMinutes({
-    openedMinutes: initial.minutes,
-    openedLineMinutes,
-    lineMinutes: rawLineMinutes,
-    override: blockOverride,
-  });
+  const visitMinutes = blockOverride !== null
+    ? deskBlockMinutes({ openedMinutes: initial.minutes, openedLineMinutes, lineMinutes: rawLineMinutes, override: blockOverride })
+    : blockAfterLineEdit(initial.minutes, rawLineMinutes, null).minutes;
   const oplessLine = lines.some((line) => line.concern.trim() && !line.laborOpId && typeof line.hours === "number");
   const lineOpIds = lines.length > 0 && lines.every((line) => line.laborOpId)
     ? lines.map((line) => line.laborOpId).filter((id): id is string => Boolean(id))

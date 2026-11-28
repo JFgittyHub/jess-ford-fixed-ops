@@ -3,6 +3,7 @@ import { createAuthClient } from "better-auth/react";
 import { clearTabWorker, withoutTabWorker } from "../tab-worker";
 import { runPreSignInSignOut, runSignOut } from "../../../scripts/sign-out-plan.mjs";
 import { clearCopiedVisits } from "../copied-visit";
+import { useShop } from "../store";
 import { GROK_PROVIDERS } from "./providers";
 
 /**
@@ -123,6 +124,7 @@ export async function signIn(
     clearCopies: () => {
       if (typeof localStorage !== "undefined") clearCopiedVisits(localStorage);
       if (typeof sessionStorage !== "undefined") clearTabWorker(sessionStorage);
+      useShop.getState().clearWorkingIdentity();
     },
     clearToken: () => setBearerToken(null),
   });

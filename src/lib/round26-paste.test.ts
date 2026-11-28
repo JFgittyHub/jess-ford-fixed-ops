@@ -4020,20 +4020,28 @@ function stopServer(server: ChildProcess) {
   }, 2000);
 }
 
+function gateRetry(step: string, run: number, detail: string) {
+  console.log(`round26 gate retry step=${step} run=${run}: ${detail}`);
+}
+
 async function openBoard(page: Page, url: string) {
+  let last = "the board did not load";
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) gateRetry("board-load", attempt + 1, last);
     await page.goto(url, { waitUntil: "domcontentloaded" });
     const board = await waitForSelector(page, "[data-tech]", 45000);
     const visit = board && await waitForSelector(page, "[data-appt]", 20000);
     if (board && visit) return;
+    last = board ? "the visits did not load" : "the columns did not load";
   }
-  assert.fail("the board did not load");
+  assert.fail(last);
 }
 
 async function pickWorkingAs(page: Page, person: string) {
   const select = page.locator("[aria-label='Working as']");
   let last = "the Working as list was not ready";
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) gateRetry("working-as", attempt + 1, `${person}: ${last}`);
     try {
       await select.waitFor({ state: "visible", timeout: 15000 });
       await select.selectOption(person, { timeout: 15000 });

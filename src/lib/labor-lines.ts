@@ -17,6 +17,11 @@ export function clampLaborHours(opcode: string, hours: number): number {
   return Math.max(MIN_LINE_HOURS, value);
 }
 
+/** A line counts toward the visit length when it has an op and a real hour amount. The form and the store share this. */
+export function lineCountsForLength(line: { laborOpId?: string; hours?: number }): boolean {
+  return Boolean(line.laborOpId) && typeof line.hours === "number" && Number.isFinite(line.hours);
+}
+
 /** Exact minutes for the lines that have hours. A concern-only line does not wipe the total. 4.1 hr is 246 min before the block is rounded. */
 export function minutesFromLineHours(lines: { hours?: number }[]): number | null {
   const numbered = lines.filter((line) => typeof line.hours === "number" && Number.isFinite(line.hours));
@@ -120,7 +125,7 @@ export function linesForDesk(
     return { ...line, laborOpId, hours: clampLaborHours(op?.opcode ?? "", catalog) };
   });
   if (typeof lengthOverrideMinutes === "number") return prepared;
-  const raw = minutesFromLineHours(prepared.filter((line) => line.laborOpId));
+  const raw = minutesFromLineHours(prepared.filter((line) => line.laborOpId && line.concern.trim()));
   if (raw == null || prepared.length === 0) return prepared;
   const snapped = snapBlockMinutes(raw);
   if (snapped >= minutes) return prepared;

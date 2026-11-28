@@ -206,12 +206,14 @@ export function useDeskCopy(
   function remember(copy: CopiedAppointment, copiedName: string) {
     setClipboard(copy);
     setName(copiedName);
-    if (!storage || !workingAsId) return;
+    if (!storage || !workingAsId) return null;
     const saved = saveCopiedVisit(storage, { workingAsId, storeId, workerKey, copy });
     if (!saved.ok) {
       setClipboard(null);
       setName("");
+      return saved.error;
     }
+    return null;
   }
   return { clipboard, name, remember };
 }

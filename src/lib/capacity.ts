@@ -401,7 +401,8 @@ export const CLOSE_REASON_MIN = 8;
 
 export function realCloseReason(value: unknown): string | null {
   const text = (typeof value === "string" ? value : "").replace(/\s+/g, " ").trim().slice(0, 500);
-  if (text.length < CLOSE_REASON_MIN) return null;
+  const letters = text.match(/\p{L}/gu)?.length ?? 0;
+  if (text.length < CLOSE_REASON_MIN || letters < 3) return null;
   return text;
 }
 export const PAST_TODAY_MESSAGE = "That start time has already passed today.";
