@@ -94,7 +94,15 @@ function storageKeys(storage: KeyedStorage) {
   return [];
 }
 
+const COPY_TOO_LONG = "That copy is too long to keep.";
+
+function concernTooLong(copy: CopiedAppointment) {
+  if (typeof copy.concern === "string" && copy.concern.length > 500) return true;
+  return Array.isArray(copy.lines) && copy.lines.some((line) => line != null && typeof line === "object" && typeof line.concern === "string" && line.concern.length > 500);
+}
+
 export function saveCopiedVisit(storage: KeyedStorage, record: StoredCopy): { ok: true } | { ok: false; error: string } {
+  if (concernTooLong(record.copy)) return { ok: false, error: COPY_TOO_LONG };
   const stored: StoredCopy = {
     workingAsId: text(record.workingAsId, 64),
     storeId: text(record.storeId, 64),
@@ -102,7 +110,7 @@ export function saveCopiedVisit(storage: KeyedStorage, record: StoredCopy): { ok
     copy: allowCopiedAppointment(record.copy),
   };
   const json = JSON.stringify(stored);
-  if (json.length > COPY_LIMIT) return { ok: false, error: "That copy is too long to keep." };
+  if (json.length > COPY_LIMIT) return { ok: false, error: COPY_TOO_LONG };
   storage.setItem(copyStorageKey(stored.workingAsId, stored.storeId), json);
   return { ok: true };
 }

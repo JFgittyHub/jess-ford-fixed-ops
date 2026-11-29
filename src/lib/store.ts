@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { advisorBookingNote, assessAppointment, overrideReason, overrideReasonLabel, pastCloseMessage, realCloseReason, staffBlockMessage, visitLengthError, visitRunsPastClose, visitTimeError, PAST_CLOSE_REASON, type CapacityResult } from "./capacity";
 import { clearCopiedVisits } from "./copied-visit";
 import { clearTabWorker, writeTabWorker } from "./tab-worker";
-import { blockAfterLineEdit, blockMinutes, lineCountsForLength, minutesFromLineHours, roundLaborHours, snapBlockMinutes, storedLaborLines } from "./labor-lines";
+import { blockAfterLineEdit, blockMinutes, linesThatSetLength, minutesFromLineHours, roundLaborHours, snapBlockMinutes, storedLaborLines } from "./labor-lines";
 import { bookingConcernError, vehicleBookingError } from "./booking";
 import { ARRIVED_CANCEL_CONFIRM, CANCEL_NOTE_MAX, CANCELLED_LOCKED, cancelInputError, deskActor, displayRecordedWhen, mayCancelAppointment, mayCloseRepairOrder, normalizeCancelHistory, repairOrderCancelBlock, repairOrderReinstateBlock } from "./cancel";
 import { now } from "./clock";
@@ -3506,7 +3506,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
         if (Array.isArray(patch.lines) && patch.lines.some((line) => line.laborOpId && !cleanFreeText(line.concern).trim())) {
           return { ok: false, error: "Add a concern for this labor op." };
         }
-        const rawLineMinutes = Array.isArray(patch.lines) ? minutesFromLineHours(patch.lines.filter(lineCountsForLength)) : null;
+        const rawLineMinutes = Array.isArray(patch.lines) ? minutesFromLineHours(linesThatSetLength(patch.lines)) : null;
         const explicitOverride = typeof patch.lengthOverrideMinutes === "number" ? patch.lengthOverrideMinutes : null;
         const typedMinutes = typeof patch.minutes === "number" ? patch.minutes : null;
         const minutesOnly = typedMinutes !== null && explicitOverride === null && rawLineMinutes == null;
@@ -3552,7 +3552,11 @@ export function createShopStore(options: ShopStoreOptions = {}) {
             advisorId: patch.advisorId || current.advisorId,
             techId: patch.techId || current.techId,
             laborOpIds: Array.isArray(patch.laborOpIds) ? patch.laborOpIds : current.laborOpIds ?? [],
-            laborHours: (minutesOnly && !Array.isArray(patch.laborOpIds)) || typeof explicitOverride === "number" || rawLineMinutes !== null ? effectiveMinutes / 60 : undefined,
+            laborHours: minutesOnly || typeof explicitOverride === "number" || rawLineMinutes !== null
+              ? (minutesOnly && Array.isArray(patch.laborOpIds)
+                ? Math.max(effectiveMinutes / 60, patch.laborOpIds.reduce((sum, id) => sum + (state.laborOps.find((op) => op.id === id)?.hours ?? 0), 0))
+                : effectiveMinutes / 60)
+              : undefined,
             ignoreId: id,
           },
         });

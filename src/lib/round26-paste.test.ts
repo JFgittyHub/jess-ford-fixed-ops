@@ -426,7 +426,7 @@ function Board({
       onReason: (reason) => {
         if (notice?.kind !== "close") return;
         if (!reason.trim()) {
-          setNotice({ ...notice, text: "Add a reason for running past close." });
+          setNotice({ ...notice, text: "Add a reason for running past close. It needs at least 8 characters, including at least 3 letters." });
           return;
         }
         paste(notice.techId, notice.time, { closeReason: reason });

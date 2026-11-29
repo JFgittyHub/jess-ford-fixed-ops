@@ -204,15 +204,12 @@ export function useDeskCopy(
     return () => window.removeEventListener("storage", onStorage);
   }, [storage, workingAsId, storeId, workerKey]);
   function remember(copy: CopiedAppointment, copiedName: string) {
+    if (storage && workingAsId) {
+      const saved = saveCopiedVisit(storage, { workingAsId, storeId, workerKey, copy });
+      if (!saved.ok) return saved.error;
+    }
     setClipboard(copy);
     setName(copiedName);
-    if (!storage || !workingAsId) return null;
-    const saved = saveCopiedVisit(storage, { workingAsId, storeId, workerKey, copy });
-    if (!saved.ok) {
-      setClipboard(null);
-      setName("");
-      return saved.error;
-    }
     return null;
   }
   return { clipboard, name, remember };

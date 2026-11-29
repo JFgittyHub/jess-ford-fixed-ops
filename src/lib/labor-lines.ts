@@ -17,9 +17,20 @@ export function clampLaborHours(opcode: string, hours: number): number {
   return Math.max(MIN_LINE_HOURS, value);
 }
 
-/** A line counts toward the visit length when it has an op and a real hour amount. The form and the store share this. */
+/** A line can count toward the visit length when it has an op and a real hour amount. */
 export function lineCountsForLength(line: { laborOpId?: string; hours?: number }): boolean {
   return Boolean(line.laborOpId) && typeof line.hours === "number" && Number.isFinite(line.hours);
+}
+
+/**
+ * Hours that set the visit length. A blank-concern line is left out when
+ * another line already has a concern, the same lines a save will keep.
+ * A form that is only blank lines still previews those hours.
+ */
+export function linesThatSetLength<T extends { laborOpId?: string; hours?: number; concern?: string }>(lines: T[]): T[] {
+  const counted = lines.filter(lineCountsForLength);
+  const withConcern = counted.filter((line) => Boolean(line.concern?.trim()));
+  return withConcern.length ? withConcern : counted;
 }
 
 /** Exact minutes for the lines that have hours. A concern-only line does not wipe the total. 4.1 hr is 246 min before the block is rounded. */

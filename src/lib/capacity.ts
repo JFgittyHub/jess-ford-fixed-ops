@@ -71,7 +71,9 @@ export function appointmentLoads(
   return appointments.map((row) => {
     const fromLines = minutesFromLineHours(row.lines ?? []);
     const override = typeof row.lengthOverrideMinutes === "number" && Number.isFinite(row.lengthOverrideMinutes) ? row.lengthOverrideMinutes : null;
-    const block = override !== null ? override : fromLines !== null ? snapBlockMinutes(fromLines) : null;
+    const lineBlock = fromLines !== null ? snapBlockMinutes(fromLines) : null;
+    const shown = typeof row.minutes === "number" && Number.isFinite(row.minutes) ? row.minutes : 0;
+    const block = override !== null ? override : lineBlock !== null ? Math.max(lineBlock, shown) : null;
     const minutes = typeof row.minutes === "number" && Number.isFinite(row.minutes) ? row.minutes : 0;
     return {
       id: row.id,
@@ -394,7 +396,7 @@ export function pastCloseMessage(scheduling: SchedulingSettings, iso: string): s
   const label = `${hour}:${String(minute).padStart(2, "0")} ${suffix}`;
   return `This visit runs past closing (${label}). A service manager can approve it.`;
 }
-export const PAST_CLOSE_REASON = "Add a reason for running past close.";
+export const PAST_CLOSE_REASON = "Add a reason for running past close. It needs at least 8 characters, including at least 3 letters.";
 
 /** A past-close note has to say something. "Tow truck" still counts; "yes" does not. */
 export const CLOSE_REASON_MIN = 8;
