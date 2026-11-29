@@ -1,3 +1,4 @@
+import { concernFromLines } from "./jobs";
 import type { CopiedAppointment } from "./paste-appointment";
 
 const PREFIX = "jf-desk-copy:";
@@ -97,8 +98,15 @@ function storageKeys(storage: KeyedStorage) {
 const COPY_TOO_LONG = "That copy is too long to keep.";
 
 function concernTooLong(copy: CopiedAppointment) {
-  if (typeof copy.concern === "string" && copy.concern.length > 500) return true;
-  return Array.isArray(copy.lines) && copy.lines.some((line) => line != null && typeof line === "object" && typeof line.concern === "string" && line.concern.length > 500);
+  const lines = Array.isArray(copy.lines) ? copy.lines.filter((line) => line != null && typeof line === "object") : [];
+  if (lines.some((line) => typeof line.concern === "string" && line.concern.length > 500)) return true;
+  const top = typeof copy.concern === "string" ? copy.concern : "";
+  if (top.length <= 500) return false;
+  const summary = concernFromLines(lines.map((line) => ({
+    code: typeof line.code === "string" ? line.code : "",
+    concern: typeof line.concern === "string" ? line.concern : "",
+  })));
+  return top !== summary;
 }
 
 export function saveCopiedVisit(storage: KeyedStorage, record: StoredCopy): { ok: true } | { ok: false; error: string } {

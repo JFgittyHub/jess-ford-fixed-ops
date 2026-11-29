@@ -81,7 +81,9 @@ export function appointmentLoads(
       time: row.time,
       advisorId: row.advisorId,
       techId: row.techId,
-      laborHours: block !== null && Number.isFinite(block) ? round2(block / 60) : laborHoursFor(row.laborOpIds, minutes, laborOps),
+      laborHours: block !== null && Number.isFinite(block)
+        ? round2(block / 60)
+        : Math.max(laborHoursFor(row.laborOpIds, minutes, laborOps), round2(Math.max(0, minutes) / 60)),
       counts: row.status !== "no_show" && row.status !== "cancelled",
     };
   });

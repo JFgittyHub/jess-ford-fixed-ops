@@ -1250,7 +1250,17 @@ export function AppointmentFields({
                 />
               </Field>
               <Field label="Concern">
-                <input className="field" disabled={pastVisit} value={line.concern} onChange={(event) => setLines((rows) => rows.map((row) => row.id === line.id ? { ...row, concern: event.target.value } : row))} />
+                <input
+                  className="field"
+                  maxLength={500}
+                  disabled={pastVisit}
+                  value={line.concern}
+                  onChange={(event) => {
+                    const concern = event.target.value.slice(0, 500);
+                    setLines((rows) => rows.map((row) => row.id === line.id ? { ...row, concern } : row));
+                  }}
+                />
+                <span data-concern-count className="text-sm text-muted">{line.concern.length}/500</span>
               </Field>
             </div>
           );
