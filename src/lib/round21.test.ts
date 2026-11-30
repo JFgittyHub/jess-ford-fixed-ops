@@ -252,11 +252,16 @@ describe("round 21 text and phones", () => {
     const saved = shop.getState().saveAdvisorAppointment({ ...base, customerId: "nope", status: "scheduled" });
     assert.equal(saved.ok, false);
     assert.notEqual(saved.error, "That appointment could not be saved.");
-    const edited = shop.getState().updateAppointment(row.id, { lines: [{ id: "a", code: "A", concern: `Noise\u200B\u202E${"x".repeat(600)}` }] });
-    assert.equal(edited.ok, true, edited.error ?? "");
+    const fitted = shop.getState().updateAppointment(row.id, { lines: [{ id: "a", code: "A", concern: "Noise\u200B\u202Ex" }] });
+    assert.equal(fitted.ok, true, fitted.error ?? "");
     const stored = shop.getState().appointments.find((item) => item.id === row.id)?.lines[0]?.concern ?? "";
     assert.equal(stored.startsWith("Noisex"), true);
     assert.ok(stored.length <= 500);
+    assert.equal(stored.includes("\u200B"), false);
+    const edited = shop.getState().updateAppointment(row.id, { lines: [{ id: "a", code: "A", concern: `Noise\u200B\u202E${"x".repeat(600)}` }] });
+    assert.equal(edited.ok, false);
+    assert.equal(edited.error, "Keep each concern to 500 characters.");
+    assert.equal(shop.getState().appointments.find((item) => item.id === row.id)?.lines[0]?.concern, stored);
     assert.match(changeLogLine({ at: now().toISOString(), who: "  ", whoId: "", field: "Appointment edited", before: "a", after: "Booked a visit" }), /^Unknown · /);
     const clamped = clampMileageForward([{ mileage: 1000 }, { mileage: 1000 }]);
     assert.ok(clamped[1].mileage > 1000);

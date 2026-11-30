@@ -266,18 +266,29 @@ describe("round 19 appointments, phones, and logs", () => {
     assert.equal(cancelled.ok, true, cancelled.error ?? "");
     const note = shop.getState().appointments.find((item) => item.id === visit.id)?.cancelHistory?.at(-1)?.note ?? "";
     assert.equal(note, "Customer called ahead");
-    const long = "B".repeat(600);
     const { id: _ignored, status: _status, orderId: _orderId, cancelHistory: _history, ...visitInput } = visit;
+    const marked = shop.getState().addAppointment({
+      ...visitInput,
+      date: bookableDay(),
+      concern: "Oil\u202E change",
+      lines: [{ id: "mark-a", code: "A", concern: "Oil\u202E change" }],
+    });
+    assert.equal(typeof marked, "string");
+    assert.equal(String(marked).startsWith("ap-"), true);
+    const markedConcern = shop.getState().appointments.find((item) => item.id === marked)?.lines[0]?.concern ?? "";
+    assert.equal(markedConcern, "Oil change");
+    assert.equal(markedConcern.includes("\u202E"), false);
+    const before = shop.getState().appointments.length;
+    const long = "B".repeat(600);
     const booked = shop.getState().addAppointment({
       ...visitInput,
       date: bookableDay(),
+      time: "15:00",
       concern: long,
       lines: [{ id: "long-a", code: "A", concern: `${long}\u202E` }],
     });
-    assert.ok(booked);
-    const storedConcern = shop.getState().appointments.find((item) => item.id === booked)?.lines[0]?.concern ?? "";
-    assert.equal(storedConcern.length, 500);
-    assert.equal(storedConcern.includes("\u202E"), false);
+    assert.equal(booked, "Keep each concern to 500 characters.");
+    assert.equal(shop.getState().appointments.length, before);
   });
 });
 

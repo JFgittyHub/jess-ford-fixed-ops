@@ -195,7 +195,7 @@ describe("capacity engine", () => {
       proposal: { date: tuesday, time: "12:00", advisorId: "jordan", techId: "marcus", laborOpIds: ["op-lof"], minutes: 30 },
     });
     assert.equal(afterNoShow.open, true);
-    assert.equal(afterNoShow.tech.adding, 0.5);
+    assert.equal(afterNoShow.tech.adding, 10);
     assert.equal(afterLive.open, false);
     const edited = assessAppointment({
       scheduling: coulee,

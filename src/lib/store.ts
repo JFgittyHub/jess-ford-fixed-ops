@@ -353,6 +353,19 @@ function describeWindow(window: { daysAhead: number; minLeadHours: number }) {
   return `${window.daysAhead} days ahead, ${window.minLeadHours} hour lead`;
 }
 
+const CONCERN_LIMIT = 500;
+const CONCERN_TOO_LONG = "Keep each concern to 500 characters.";
+
+function concernBody(value: unknown) {
+  return cleanFreeText(value).trim();
+}
+
+function appointmentConcernError(lines: { concern?: unknown }[] | undefined, concern: unknown, linesPresent: boolean) {
+  if (Array.isArray(lines) && lines.some((line) => concernBody(line.concern).length > CONCERN_LIMIT)) return CONCERN_TOO_LONG;
+  if (!linesPresent && concernBody(concern).length > CONCERN_LIMIT) return CONCERN_TOO_LONG;
+  return null;
+}
+
 function appointmentStatusSentence(
   current: { status: string; date: string; time: string },
   next: string,
@@ -427,14 +440,14 @@ function appointmentEditRows(
   if (Array.isArray(patch.lines)) {
     const beforeText = concernFromLines(current.lines);
     const afterLines = patch.lines
-      .map((line, index) => ({ code: line.code || lineLetter(index), concern: cleanFreeText(line.concern).trim().slice(0, 500) }))
+      .map((line, index) => ({ code: line.code || lineLetter(index), concern: concernBody(line.concern) }))
       .filter((line) => line.concern);
     const concernText = typeof patch.concern === "string" ? cleanFreeText(patch.concern).trim() : "";
     const afterText = afterLines.length > 0 ? concernFromLines(afterLines) : concernText;
     const unchanged = afterText === beforeText || afterText === current.concern || (afterLines.length === 0 && (concernText === beforeText || concernText === current.concern));
     if (!unchanged) push("concern", beforeText || current.concern || "none", afterText || "none");
   } else if (typeof patch.concern === "string") {
-    const applied = cleanFreeText(patch.concern).trim().slice(0, 500);
+    const applied = concernBody(patch.concern);
     const lineText = current.lines.length === 1 ? current.lines[0]?.concern ?? "" : "";
     const same = !applied || applied === current.concern || applied === lineText || applied === concernFromLines(current.lines);
     if (!same) push("concern", current.concern || "none", concernFromLines([{ code: "A", concern: applied }]) || "none");
@@ -3506,6 +3519,9 @@ export function createShopStore(options: ShopStoreOptions = {}) {
         if (Array.isArray(patch.lines) && patch.lines.some((line) => line.laborOpId && !cleanFreeText(line.concern).trim())) {
           return { ok: false, error: "Add a concern for this labor op." };
         }
+        const lineConcerns = Array.isArray(patch.lines) && patch.lines.some((line) => concernBody(line.concern));
+        const concernError = appointmentConcernError(patch.lines, patch.concern, lineConcerns);
+        if (concernError) return { ok: false, error: concernError };
         const rawLineMinutes = Array.isArray(patch.lines) ? minutesFromLineHours(linesThatSetLength(patch.lines)) : null;
         const explicitOverride = typeof patch.lengthOverrideMinutes === "number" ? patch.lengthOverrideMinutes : null;
         const typedMinutes = typeof patch.minutes === "number" ? patch.minutes : null;
@@ -3599,7 +3615,7 @@ export function createShopStore(options: ShopStoreOptions = {}) {
           return { ok: false, error: null, warning: doubleWarning, needsDoubleBook: true };
         }
         const techName = state.techs.find((tech) => tech.id === (patch.techId || current.techId))?.name ?? "";
-        if (lengthened && overrideReason(judged) === "tech-hours" && confirmOverride !== true) {
+        if ((lengthened || clockMoved) && overrideReason(judged) === "tech-hours" && confirmOverride !== true) {
           return { ok: false, error: null, warning: advisorBookingNote(judged, techName ? { techName, date: effectiveDate } : undefined), needsOverride: true };
         }
         const who = namedActor(state);
@@ -3615,13 +3631,13 @@ export function createShopStore(options: ShopStoreOptions = {}) {
               const time = patch.time && /^\d{2}:(00|30)$/.test(patch.time) ? patch.time : row.time;
               const date = patch.date && /^\d{4}-\d{2}-\d{2}$/.test(patch.date) ? patch.date : row.date;
               const concernOnly = typeof patch.concern === "string" && !(Array.isArray(patch.lines) && patch.lines.length > 0)
-                ? cleanFreeText(patch.concern).trim().slice(0, 500)
+                ? concernBody(patch.concern)
                 : null;
               const editedLines = Array.isArray(patch.lines)
                 ? patch.lines.map((line, index) => ({
                     id: line.id || uid("al"),
                     code: lineLetter(index),
-                    concern: cleanFreeText(line.concern).trim().slice(0, 500),
+                    concern: concernBody(line.concern),
                     laborOpId: line.laborOpId,
                     hours: typeof line.hours === "number" && Number.isFinite(line.hours) ? roundLaborHours(line.hours) : line.hours,
                   })).filter((line) => line.concern)
@@ -3722,6 +3738,8 @@ export function createShopStore(options: ShopStoreOptions = {}) {
         const prepared = storedLaborLines(input.lines ?? [], state.laborOps);
         if (!prepared.ok) return "";
         if (prepared.lines.some((line) => line.laborOpId && !cleanFreeText(line.concern).trim())) return "Add a concern for this labor op.";
+        const addConcernError = appointmentConcernError(prepared.lines, input.concern, prepared.lines.some((line) => concernBody(line.concern)));
+        if (addConcernError) return addConcernError;
         input = { ...input, lines: prepared.lines };
         const finalMinutes = blockMinutes(input) ?? 60;
         if (visitTimeError(state.settings.scheduling, input.date || "", input.time || "")) return "";
@@ -3769,13 +3787,13 @@ export function createShopStore(options: ShopStoreOptions = {}) {
             .map((line, index) => ({
               id: line.id || uid("al"),
               code: lineLetter(index),
-              concern: cleanFreeText(line.concern).trim().slice(0, 500),
+              concern: concernBody(line.concern),
               laborOpId: line.laborOpId,
               hours: line.hours,
             }))
             .filter((line) => line.concern)
             .map((line, index) => ({ ...line, code: lineLetter(index) }));
-          const kept = lines.length > 0 ? lines : [{ id: uid("al"), code: "A", concern: cleanFreeText(input.concern).trim().slice(0, 500) }];
+          const kept = lines.length > 0 ? lines : [{ id: uid("al"), code: "A", concern: concernBody(input.concern) }];
           let vehicleId = input.vehicleId;
           let vehicles = state.vehicles;
           const selected = state.vehicles.find((row) => row.id === input.vehicleId);

@@ -19,7 +19,7 @@ import { formatVisit, snapHalfHour, today } from "@/lib/format";
 import { lineLetter } from "@/lib/jobs";
 import { blockAfterLineEdit, clampLaborHours, DEMO_MISC_OPCODE, deskBlockMinutes, linesForDesk, linesThatSetLength, minutesFromLineHours, snapBlockMinutes } from "@/lib/labor-lines";
 import { lookups } from "@/lib/metrics";
-import { matchRequestCustomer, requestHolds } from "@/lib/online-request";
+import { cleanFreeText, matchRequestCustomer, requestHolds } from "@/lib/online-request";
 import { normalizeVin } from "@/lib/vin";
 import { noShowSuffix } from "@/lib/no-show-label";
 import { laneLabel, normalizeLane } from "@/lib/scheduling";
@@ -970,6 +970,10 @@ export function AppointmentFields({
           setFormError("Add a concern for this labor op.");
           return;
         }
+        if (lines.some((line) => cleanFreeText(line.concern).trim().length > 500)) {
+          setFormError("Keep each concern to 500 characters.");
+          return;
+        }
         if (runsPastClose && lines.some((line) => line.concern.trim() && !line.laborOpId && typeof line.hours === "number")) {
           setFormError("Each concern line needs a labor op.");
           return;
@@ -1256,11 +1260,11 @@ export function AppointmentFields({
                   disabled={pastVisit}
                   value={line.concern}
                   onChange={(event) => {
-                    const concern = event.target.value.slice(0, 500);
+                    const concern = [...event.target.value].slice(0, 500).join("");
                     setLines((rows) => rows.map((row) => row.id === line.id ? { ...row, concern } : row));
                   }}
                 />
-                <span data-concern-count className="text-sm text-muted">{line.concern.length}/500</span>
+                <span data-concern-count className="text-sm text-muted">{cleanFreeText(line.concern).trim().length}/500</span>
               </Field>
             </div>
           );

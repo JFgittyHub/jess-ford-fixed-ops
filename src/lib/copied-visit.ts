@@ -51,11 +51,11 @@ export function allowCopiedAppointment(copy: CopiedAppointment): CopiedAppointme
     customerId: text(copy.customerId, 64),
     vehicleId: text(copy.vehicleId, 64),
     vin: "",
-    concern: text(copy.concern, 500),
+    concern: typeof copy.concern === "string" ? copy.concern : "",
     lines: lines.map((line) => ({
       id: "",
       code: text(line.code, 4),
-      concern: text(line.concern, 500),
+      concern: typeof line.concern === "string" ? line.concern : "",
       ...(typeof line.laborOpId === "string" && line.laborOpId ? { laborOpId: line.laborOpId.slice(0, 64) } : {}),
       ...(typeof line.hours === "number" && Number.isFinite(line.hours) ? { hours: line.hours } : {}),
     })),

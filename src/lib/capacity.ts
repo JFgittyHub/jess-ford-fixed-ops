@@ -171,7 +171,10 @@ export function assessAppointment(input: {
       time: input.proposal.time,
       advisorId: input.proposal.advisorId,
       techId: input.proposal.techId,
-      laborHours: input.proposal.laborHours ?? laborHoursFor(input.proposal.laborOpIds, input.proposal.minutes, input.laborOps),
+      laborHours: input.proposal.laborHours ?? Math.max(
+        laborHoursFor(input.proposal.laborOpIds, input.proposal.minutes, input.laborOps),
+        round2(Math.max(0, input.proposal.minutes) / 60),
+      ),
       ignoreId: input.proposal.ignoreId,
     },
   });
